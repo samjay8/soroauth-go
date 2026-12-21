@@ -44,7 +44,7 @@ FUZZTIME ?= 30s
 SOAKTIME ?= 2m
 
 # Internal targets: help check-index
-.PHONY: all help check-index ci-local ci-local-check fmt vet test coverage fuzz soak mutation build server man site md-check md-format vectors vectors-check demo-check diagrams diagrams-check e2e clean parity parity-rust host-probe differential wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test audit changelog-check
+.PHONY: all help check-index branch-policy-check ci-local ci-local-check fmt vet test coverage fuzz soak mutation build server man site md-check md-format vectors vectors-check reproducible-check demo-check diagrams diagrams-check e2e clean parity parity-rust host-probe differential wasm wasm-check wasi-check wasm-budget ts-test jvm-test jvm-native rust-test grpc-test grpc-check freighter-check openapi-test openapi-check action-test action-policy-test audit changelog-check
 
 define CI_CHECK_INDEX
 Required: ci / vet and test
@@ -119,6 +119,7 @@ help:
 	@echo "  make changelog-check  fail if a feat/fix commit has no matching Unreleased entry"
 	@echo "  make ci-local      run everything CI runs, in CI's order (skips are listed with their reason; CI_LOCAL_FLAGS=-strict fails on them)"
 	@echo "  make ci-local-check  fail if a workflow job or step is not classified in scripts/cilocal/manifest.json"
+	@echo "  make branch-policy-check  verify the required-check index against .github/branch-protection.json"
 	@echo "  make coverage      measure coverage and enforce the per-package floors"
 	@echo "  make fuzz          run every fuzz target for \$$(FUZZTIME) each (default 30s)"
 	@echo "  make soak          soak the batch signing path for \$$(SOAKTIME) (default 2m, race detector on)"
@@ -131,6 +132,7 @@ help:
 	@echo "  make site          build the browsable documentation site into _site/"
 	@echo "  make vectors       regenerate testdata/vectors from the pinned reference libraries"
 	@echo "  make vectors-check regenerate and fail if the committed vectors changed"
+	@echo "  make reproducible-check rebuild HEAD twice and fail if the checksums differ"
 	@echo "  make diagrams      render docs/diagrams/*.dot to the committed SVGs"
 	@echo "  make diagrams-check fail if the committed diagram SVGs have drifted"
 	@echo "  make demo-check    check the browser demo's logic against the pinned SDK"
@@ -152,6 +154,7 @@ help:
 	@echo "  make openapi-test  run the OpenAPI conformance check against the service"
 	@echo "  make openapi-check fail if the generated client drifted, then run the conformance check"
 	@echo "  make action-test   build the CLI image and test the composite action (needs docker and jq)"
+	@echo "  make action-policy-test  run action policy tests and enforce their coverage floor"
 	@echo "  make freighter-check  check the Freighter example's logic without a browser"
 	@echo "  make changelog-check  fail if a feat/fix commit has no matching Unreleased entry"
 	@echo "  make clean         remove $(BIN_DIR)/ and build output"
@@ -160,6 +163,13 @@ help:
 check-index:
 	@$(info $(CI_CHECK_INDEX))
 	@:
+
+# The required-check names and ruleset settings come from this one committed
+# policy; verify the Makefile index against it before changing the ruleset.
+branch-policy-check:
+	@MAKEFILE_ONLY=1 \
+		MAKEFILE_PATH=Makefile \
+		python3 .github/scripts/branch_protection_drift.py >/tmp/branch-policy-check.out || { cat /tmp/branch-policy-check.out; exit 1; }
 
 # gofmt -l prints the files that need formatting; this target turns that output
 # into a failure, which is what CI's gofmt step does.
@@ -308,7 +318,7 @@ vectors:
 	cd testdata/gen && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
 
 vectors-check:
-	cd testdata/vectors && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
+	cd testdata/gen && $(NPM) ci && $(NODE) gen.mjs && $(NODE) gen-passkey.mjs
 	@if ! git diff --exit-code -- testdata/vectors testdata/frozen; then \
 		echo; \
 		echo "The committed golden vectors differ from freshly generated ones, or"; \
@@ -324,6 +334,16 @@ vectors-check:
 # runs everything about it that does not, against the SDK copy testdata/gen
 # pins, so an API drift in the demo fails here instead of only in a browser.
 # Needs `cd testdata/gen && npm ci` first.
+# Local reproducibility smoke: build HEAD twice with the documented command and
+# compare the checksum lists. It takes the same deterministic inputs as
+# scripts/reproduce.sh, so any difference is a non-determinism bug.
+reproducible-check:
+	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+		scripts/reproduce.sh HEAD "$$tmp/one"; \
+		scripts/reproduce.sh HEAD "$$tmp/two"; \
+		diff -u "$$tmp/one/checksums.txt" "$$tmp/two/checksums.txt" && \
+		echo "rebuilt HEAD twice with identical checksums"
+
 demo-check:
 	$(NODE) examples/browser-passkey/app.test.mjs
 
@@ -515,6 +535,20 @@ action-test:
 		exit 1; \
 	fi; \
 	echo "action-test: ok"
+
+# Runs the action's script/CLI integration tests and enforces the measured
+# coverage floor for the shared fail-on policy used by the CLI and action.
+action-policy-test:
+	go test -count=1 ./integrations/action
+	@set -eu; \
+	profile="$$(mktemp)"; packages="$$(mktemp)"; floors="$$(mktemp)"; \
+	trap 'rm -f "$$profile" "$$packages" "$$floors"' EXIT; \
+	go test -count=1 -coverprofile="$$profile" -covermode=atomic ./internal/actionpolicy; \
+	pkg="$$(go list -f '{{.ImportPath}}' ./internal/actionpolicy)"; \
+	printf '%s\n' "$$pkg" > "$$packages"; \
+	jq --arg pkg "$$pkg" '{note: .note, policy: .policy, packages: {($$pkg): .packages[$$pkg]}}' \
+		testdata/coverage/floors.json > "$$floors"; \
+	go run ./scripts/checkcov "$$profile" "$$floors" "$$packages"
 
 # Builds the module and measures it against the 3 MiB ceiling, failing if it is
 # over. The core is downloaded by a browser, so its size is a property worth

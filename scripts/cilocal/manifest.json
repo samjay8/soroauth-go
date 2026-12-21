@@ -3,8 +3,6 @@
   "workflows": [
     "ci.yml",
     "security.yml",
-    "spellcheck.yml",
-    "links.yml",
     "ci-go.yml",
     "ci-parity.yml",
     "ci-wasm.yml",
@@ -14,9 +12,6 @@
     "ci-node.yml",
     "ci-grpc.yml",
     "ci-otel-example.yml",
-    "ci-openapi.yml",
-    "ci-deploy.yml",
-    "ci-browser-offline.yml",
     "ci-freighter.yml",
     "ci-action.yml",
     "ci-image.yml",
@@ -36,9 +31,7 @@
     "terraform.yml",
     "wallet-conformance.yml",
     "ci-pre-release.yml",
-    "advisory-scanning.yml",
     "branch-protection-drift.yml",
-    "secret-scanning.yml",
     "vulnerability-scan.yml"
   ],
   "plumbing": [
@@ -58,6 +51,13 @@
     "pypa/gh-action-pypi-publish"
   ],
   "jobs": {
+    "ci.yml/conformance-c": {
+      "requires": [
+        "go",
+        "python3",
+        "gcc"
+      ]
+    },
     "ci.yml/build": {
       "requires": [
         "go",
@@ -78,8 +78,15 @@
     "ci.yml/contracts": {
       "requires": [
         "cargo",
+        "go",
         "rustc"
-      ]
+      ],
+      "steps": {
+        "replay e2e RPC sessions offline": {
+          "command": "SOROAUTH_E2E_RPC_REPLAY_DIR=\"$PWD/e2e/testdata/rpc-sessions\" go test -tags e2e -run '^TestScenario' -v ./e2e/...",
+          "why": "replays every networked e2e scenario from its strict committed RPC recording after the contract fixtures have been built; it checks request shape and response handling without contacting Stellar"
+        }
+      }
     },
     "ci.yml/changelog": {
       "requires": [
@@ -87,6 +94,9 @@
         "make",
         "git"
       ]
+    },
+    "ci.yml/workflow-trigger-check": {
+      "skip": "pull_request only: compares the pull request's changed files with workflow triggers; locally run `go run ./scripts/cilocal -pr-workflows -base origin/main`"
     },
     "security.yml/codeql": {
       "requires": [
@@ -129,33 +139,6 @@
     },
     "security.yml/main-health": {
       "skip": "reads the latest workflow runs on main through the GitHub API (needs gh and the repository's Actions history); it only warns"
-    },
-    "spellcheck.yml/spellcheck": {
-      "requires": [
-        "node",
-        "npm",
-        "npx"
-      ],
-      "steps": {
-        "suggest dictionary additions": {
-          "bookkeeping": "writes a job summary when the spellcheck above fails"
-        }
-      }
-    },
-    "links.yml/internal": {
-      "requires": [
-        "go",
-        "lychee"
-      ],
-      "steps": {
-        "check internal links": {
-          "command": "lychee --offline --include-fragments --no-progress --verbose './**/*.md' '_site/**/*.html'",
-          "why": "the workflow's lychee action runs exactly this lychee invocation (its fail: true makes a broken link fail the job, as lychee's exit status does here)"
-        }
-      }
-    },
-    "links.yml/external": {
-      "skip": "runs only on the weekly schedule or by hand, needs the network, and only reports broken links"
     },
     "ci-go.yml/coverage": {
       "requires": [
@@ -278,6 +261,10 @@
       "steps": {
         "assert the pair landed under the platform it claims": {
           "skip": "substitutes matrix.platform into the path, which only exists inside the matrix job; scripts/verify-prebuilds.mjs runs the same layout and header check before publish"
+        },
+        "verify the pair checksums": {
+          "command": "node bindings/node/scripts/verify-prebuilds.mjs bindings/node/prebuilds --platform linux-x64",
+          "why": "locally the Linux x64 build produces this one platform pair; the release workflow runs the same checksum verification for all four pairs"
         }
       }
     },
@@ -291,35 +278,6 @@
     },
     "ci-node.yml/installed-package": {
       "skip": "runs in a container image chosen to have no Go toolchain, which a developer machine is not"
-    },
-    "ci-browser-offline.yml/offline": {
-      "skip": "needs a Chromium install with root-level system libraries and a CDP virtual authenticator, which this runner does not provision"
-    },
-    "ci-deploy.yml/helm": {
-      "requires": [
-        "go",
-        "helm",
-        "docker",
-        "kubectl"
-      ]
-    },
-    "ci-deploy.yml/smoke": {
-      "requires": [
-        "go",
-        "helm",
-        "kind",
-        "docker",
-        "kubectl"
-      ],
-      "os": [
-        "linux"
-      ],
-      "steps": {
-        "delete the cluster": {
-          "command": "kind delete cluster --name soroauth || true",
-          "why": "CI runs this cleanup step regardless of earlier failures; locally it removes the cluster the smoke job created"
-        }
-      }
     },
     "ci-grpc.yml/grpc": {
       "requires": [
@@ -346,15 +304,6 @@
         "darwin"
       ]
     },
-    "ci-openapi.yml/openapi": {
-      "requires": [
-        "go"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
-    },
     "ci-freighter.yml/freighter": {
       "requires": [
         "node"
@@ -367,6 +316,10 @@
         "bash"
       ],
       "steps": {
+        "test the action and enforce its policy coverage floor": {
+          "command": "make action-policy-test",
+          "why": "runs the action shell integration cases and checks the shared CLI/action fail-on policy against its measured per-package coverage floor"
+        },
         "a good entry passes": {
           "command": "make action-test",
           "why": "action-test builds the same CLI image and drives integrations/action/verify.sh with the same three cases (a good entry, an unsigned entry, a wrong expected arm) that the next four steps run through the composite action"
@@ -397,24 +350,10 @@
       ]
     },
     "ci-packaging.yml/homebrew": {
-      "requires": [
-        "go",
-        "brew"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
+      "skip": "release-gated/scheduled packaging verification: installs the published formula from the latest GitHub release with Homebrew"
     },
     "ci-packaging.yml/nix": {
-      "requires": [
-        "nix",
-        "jq"
-      ],
-      "os": [
-        "linux",
-        "darwin"
-      ]
+      "skip": "release-gated/scheduled packaging verification: builds the published GitHub tag with the pinned Nix flake and nixpkgs"
     },
     "ci-sdk-main.yml/sdk-main": {
       "skip": "runs `go get github.com/stellar/go-stellar-sdk@main`, which rewrites go.mod and go.sum; run those steps by hand in a throwaway checkout"
@@ -449,6 +388,9 @@
     },
     "reproducible.yml/reproduce-wasm": {
       "skip": "rebuilds the wasm artifacts of a published release and compares them with the published digest"
+    },
+    "reproducible.yml/reproduce-image": {
+      "skip": "rebuilds a published container image and compares its configuration and shipped binaries with the published digest"
     },
     "verify-release.yml/verify": {
       "skip": "verifies the signatures and attestations of a published release with cosign and the GitHub API"
@@ -600,11 +542,20 @@
         "terraform init": {
           "skip": "needs the terraform binary the skipped step installs"
         },
+        "show pinned versions": {
+          "skip": "needs the terraform binary and initialized provider schema the skipped steps install"
+        },
         "terraform validate": {
           "skip": "needs the terraform binary the skipped step installs"
         },
         "terraform fmt check": {
           "skip": "needs the terraform binary the skipped step installs"
+        },
+        "terraform plan offline": {
+          "skip": "needs the terraform binary and downloaded AWS provider; the local runner stays offline"
+        },
+        "negative control": {
+          "skip": "needs the terraform binary and initialized provider schema the skipped steps install"
         },
         "post summary": {
           "skip": "writes to GITHUB_STEP_SUMMARY, which only exists on a runner"
@@ -692,28 +643,6 @@
         "go"
       ]
     },
-    "advisory-scanning.yml/advisory-scan": {
-      "requires": [
-        "go"
-      ],
-      "steps": {
-        "Install osv-scanner": {
-          "skip": "downloads a release binary from GitHub; the local runner stays offline"
-        },
-        "Scan every lockfile in the repository": {
-          "skip": "needs the osv-scanner binary the skipped step installs, and queries the OSV API"
-        },
-        "Report findings and fail on issues": {
-          "skip": "reads the report the skipped scan would have written"
-        },
-        "Upload advisory scan results": {
-          "skip": "uploads to the workflow run"
-        },
-        "Explain the failure": {
-          "skip": "writes a run annotation for a failure that cannot happen locally"
-        }
-      }
-    },
     "branch-protection-drift.yml/drift-detection": {
       "requires": [],
       "steps": {
@@ -737,7 +666,77 @@
         }
       }
     },
-    "secret-scanning.yml/secret-scan": {
+    "vulnerability-scan.yml/published-artifacts": {
+      "skip": "scans the published image, npm package and Go module, which only exist in their registries; it also files issues through the GitHub API"
+    },
+    "ci.yml/changes": {
+      "skip": "computes the path filters of the consolidated ci.yml jobs from the GitHub event diff; it is not a check"
+    },
+    "ci.yml/browser-offline": {
+      "skip": "path-filtered job consolidated into ci.yml (runs when browser/wasm/passkey paths change); needs Chromium with root-level system libraries and a CDP virtual authenticator, which this runner does not provision"
+    },
+    "ci.yml/deploy-helm": {
+      "skip": "path-filtered job consolidated into ci.yml (runs when deploy/server/container paths change); locally run its helm, kubectl and kubeconform commands when those inputs change"
+    },
+    "ci.yml/deploy-smoke": {
+      "skip": "path-filtered job consolidated into ci.yml (runs when deploy/server/container paths change); locally needs helm, kind, docker and kubectl, which this runner does not provision together"
+    },
+    "ci.yml/openapi": {
+      "skip": "path-filtered job consolidated into ci.yml (runs when server/openapi or Go inputs change); locally run `cd server/openapi && ./generate.sh && git diff --exit-code -- client/ && go vet ./... && go test -race ./...`"
+    },
+    "ci.yml/terraform": {
+      "skip": "path-filtered job consolidated into ci.yml (runs when terraform paths change); locally needs terraform 1.9.8 and runs init, validate and fmt -check in terraform/aws"
+    },
+    "security.yml/spellcheck": {
+      "requires": [
+        "node",
+        "npm",
+        "npx"
+      ],
+      "steps": {
+        "suggest dictionary additions": {
+          "bookkeeping": "writes a job summary when the spellcheck above fails"
+        }
+      }
+    },
+    "security.yml/links-internal": {
+      "requires": [
+        "go",
+        "lychee"
+      ],
+      "steps": {
+        "check internal links": {
+          "command": "lychee --offline --include-fragments --no-progress --verbose './**/*.md' '_site/**/*.html'",
+          "why": "the workflow's lychee action runs exactly this lychee invocation (its fail: true makes a broken link fail the job, as lychee's exit status does here)"
+        }
+      }
+    },
+    "security.yml/links-external": {
+      "skip": "runs only on the weekly schedule or by hand, needs the network, and only reports broken links"
+    },
+    "security.yml/advisory-scan": {
+      "requires": [
+        "go"
+      ],
+      "steps": {
+        "Install osv-scanner": {
+          "skip": "downloads a release binary from GitHub; the local runner stays offline"
+        },
+        "Scan every lockfile in the repository": {
+          "skip": "needs the osv-scanner binary the skipped step installs, and queries the OSV API"
+        },
+        "Report findings and fail on issues": {
+          "skip": "reads the report the skipped scan would have written"
+        },
+        "Upload advisory scan results": {
+          "skip": "uploads to the workflow run"
+        },
+        "Explain the failure": {
+          "skip": "writes a run annotation for a failure that cannot happen locally"
+        }
+      }
+    },
+    "security.yml/secret-scan": {
       "requires": [
         "git"
       ],
@@ -758,6 +757,9 @@
     },
     "vulnerability-scan.yml/published-artifacts": {
       "skip": "scans the published image, npm package and Go module, which only exist in their registries; it also files issues through the GitHub API"
+    },
+    "ci-packaging.yml/resolve": {
+      "skip": "release-gated/scheduled packaging verification: resolves the latest published GitHub release through the Actions API"
     }
   }
 }
