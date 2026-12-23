@@ -200,6 +200,11 @@ jobs:
     # exists to make work. Hiding Go on a hosted runner would prove the same
     # thing less directly.
     container: node:22-bookworm
+    # Inside a container a run step defaults to sh (dash), which has no
+    # `set -o pipefail`; the image ships bash.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: download the four prebuilt pairs

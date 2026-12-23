@@ -88,7 +88,7 @@ gh attestation verify soroauth-linux-amd64 \
 
 `scripts/verify-release.sh` combines provenance verification with checksum,
 Sigstore, SBOM, and image verification. With `--tamper-demo`, it proves a
-modified binary and a forged/unrelated provenance predicate are rejected.
-The script does not claim that provenance proves the source is correct or that
-the release was audited; it proves which signed GitHub Actions workflow and
+modified binary and a forged/unrelated provenance predicate are rejected. The
+script does not claim that provenance proves the source is correct or that the
+release was audited; it proves which signed GitHub Actions workflow and
 subject-digest produced the attested artifact.

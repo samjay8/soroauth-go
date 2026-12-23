@@ -36,6 +36,12 @@ exact-expiration scenario may skip only when the transaction cannot be included
 at that exact ledger; if every scenario is skipped, the test command exits
 non-zero.
 
+Each complete testnet run also writes `runs/YYYY-MM-DD-HHMM.md`, created
+exclusively so it can never overwrite an earlier run; `RESULTS.md` always holds
+the latest. Every scenario row records its transaction hash, ledger, the RPC's
+reported protocol version and the credential arm decoded from the submitted
+envelope.
+
 ## Choosing a network
 
 The suite is not compiled for one network: `SOROAUTH_RPC_URL` selects the RPC,
@@ -86,10 +92,15 @@ five.
 ## Recording and replaying offline
 
 The committed RPC sessions let the networked scenarios run offline with strict
-request matching. First build the contract wasm as described under
-[Running them](#running-them), then record a fresh set from testnet:
+request matching. The sessions carry each uploaded contract's wasm, so they
+replay only against the exact bytes CI builds. Build with
+`e2e/contracts/build-wasm.sh` (CI's contracts job runs the same script), not
+`stellar contract build`, and record on Linux x86-64 like the CI runner: the
+compiler emits slightly different code on macOS, so sessions recorded there do
+not replay in CI. Then record a fresh set from testnet:
 
 ```sh
+e2e/contracts/build-wasm.sh
 SOROAUTH_E2E_RPC_RECORD_DIR="$PWD/e2e/testdata/rpc-sessions" \
   go test -tags e2e -run '^TestScenario' -v ./e2e/...
 ```

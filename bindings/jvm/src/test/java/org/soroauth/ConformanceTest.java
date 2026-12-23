@@ -3,10 +3,8 @@ package org.soroauth;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -67,14 +65,14 @@ class ConformanceTest {
 
         switch (op) {
           case "preimage" -> {
+            if (passphrase.isEmpty()) {
+              throw new SoroauthException.EmptyPassphrase();
+            }
             if (entry.isEmpty()) {
               throw new SoroauthException.MalformedXdr("entry is empty");
             }
             Xdr.Entry parsed = Xdr.parseEntry(Base64.getDecoder().decode(entry));
-            byte[] networkId =
-                MessageDigest.getInstance("SHA-256")
-                    .digest(passphrase.getBytes(StandardCharsets.UTF_8));
-            byte[] rebuilt = Xdr.preimageBytes(parsed, validUntil, networkId);
+            byte[] rebuilt = Soroauth.preimageFor(parsed, validUntil, passphrase);
             String want = Json.string(vector.get("preimage_xdr"));
             if (want != null) {
               assertTrue(

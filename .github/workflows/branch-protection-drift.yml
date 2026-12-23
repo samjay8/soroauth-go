@@ -33,13 +33,14 @@ jobs:
           if ! protection=$(gh api "repos/${GITHUB_REPOSITORY}/rules/branches/main" 2>/tmp/rules-api-error); then
             protection=$(gh api "repos/${GITHUB_REPOSITORY}/branches/main/protection")
           fi
-          echo "live_protection_json=$protection" >> $GITHUB_OUTPUT
+          # Compact to one line: a key=value output cannot hold a newline, and
+          # pretty-printed JSON fails the step with "Invalid format".
+          echo "live_protection_json=$(printf '%s' "$protection" | jq -c .)" >> "$GITHUB_OUTPUT"
 
       - name: Read committed branch protection
         id: committed
         run: |
-          protection=$(cat .github/branch-protection.json)
-          echo "committed_protection_json=$protection" >> $GITHUB_OUTPUT
+          echo "committed_protection_json=$(jq -c . .github/branch-protection.json)" >> "$GITHUB_OUTPUT"
 
       - name: Compare live vs committed configuration
         id: compare

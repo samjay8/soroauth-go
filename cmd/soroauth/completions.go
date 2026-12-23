@@ -7,8 +7,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/stellar/go-stellar-sdk/xdr"
-
 	"github.com/soroauth/soroauth-go"
 )
 
@@ -275,6 +273,7 @@ var commandSpecs = []commandSpec{
 			{Name: "out", Description: "path to the wasm artifact to measure", TakesValue: true},
 			{Name: "budget", Description: "maximum allowed size in bytes", TakesValue: true},
 			{Name: "prev-size", Description: "previous release's size, for a delta", TakesValue: true},
+			{Name: "baseline", Description: "earlier JSON report, to attribute growth per export", TakesValue: true},
 			{Name: "build-cmd", Description: "command to build the artifact before measuring", TakesValue: true},
 			{Name: "json", Description: "output the result as JSON", TakesValue: false},
 		},
@@ -396,8 +395,7 @@ func extractEntryAddresses(entryB64 string) []string {
 		}
 	}
 
-	var envelope xdr.TransactionEnvelope
-	if err := xdr.SafeUnmarshalBase64(entryB64, &envelope); err == nil {
+	if envelope, err := soroauth.DecodeTransactionEnvelope(entryB64); err == nil {
 		if infos, err := soroauth.InspectEnvelope(envelope); err == nil {
 			for _, item := range infos {
 				add(item.Address)

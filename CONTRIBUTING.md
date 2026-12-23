@@ -58,9 +58,9 @@ is documented in [docs/labels.md](docs/labels.md).
 
 ## The ci-local manifest and classification vocabulary
 
-When a contributor adds a workflow job or step that cannot run as written on a
-local machine, `make ci-local` or `go test ./scripts/cilocal` fails with a
-message like:
+When a contributor adds a workflow job or step without classifying it in the
+manifest, `make ci-local` or `go test ./scripts/cilocal` fails with a message
+like:
 
 ```text
 cilocal: the manifest and the CI workflows disagree, so a check could be missing from this run:
@@ -71,6 +71,10 @@ fix scripts/cilocal/manifest.json (see its "note")
 To fix this, classify the job or step in `scripts/cilocal/manifest.json`. The
 manifest's terms and classification vocabulary are defined as follows:
 
+- **`run`**: Lists, by name, the `run:` steps of a job that run locally exactly
+  as the workflow writes them. Every `run:` step of a job that is not skipped
+  must appear under exactly one of `run` and `steps`; a new step in neither
+  fails the check, naming its workflow, job and step.
 - **`requires`**: Names tools whose absence skips the job with that reason.
 - **`skip`**: Explains why a whole job or step cannot run on a developer
   machine. **Rule:** Never add a `skip` to make a failing check go away; a skip
@@ -260,6 +264,12 @@ Run the relevant checks in [Running Tests](#running-tests) and include the exact
 commands and outcomes in the pull request. When editing a README example, update
 both its source and its fenced block as described in
 [Verifying README snippets compile](#verifying-readme-snippets-compile).
+
+**Fixing a correctness bug?** Add the exact input that triggered it to
+`testdata/regressions/` (not a simplified version of it) and register its name
+in `manifest.json`'s active list, so the bug stays caught after the test written
+beside this fix is refactored into something else. See
+`testdata/regressions/README.md`.
 
 ## Adding Recipes
 

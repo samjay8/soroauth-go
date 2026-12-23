@@ -8,15 +8,35 @@ this project adheres to
 
 ## [Unreleased]
 
+- Make the supply-chain scanner's check 1 report a helper that cannot run
+  instead of passing clean, keep `node_modules` out of the Go package graph,
+  give every package a coverage floor or a stated exclusion and check that on
+  every pull request, and make the remote signing protocol read each request and
+  response exactly: trailing data, oversized bodies and non-canonical XDR are
+  refused on both sides. (#779, #780, #781, #782)
+- Add `POST /verify/batch` to the verification service: one verdict per entry,
+  in order, bounded by `MAX_BATCH_ENTRIES` (#839)
+- Let the conformance runner test an external implementation over a subprocess
+  contract with a JSON report, and give it coverage floors (#841)
+- Run `buf breaking` against the previous release in the gRPC workflow (#845)
+- Break `wasm-budget` down per export and name the one that grew (#846)
+
+- Fail `make ci-local-check` on an unclassified workflow step, gate every
+  exported sentinel error on a test that produces it at run time, close the
+  supply-chain scanner's decode-to-exec and file-upload exfiltration gaps with a
+  fixture corpus for all twelve checks, and record a fresh testnet run with
+  transaction hashes and the RPC's protocol version. Repair the C ABI binding so
+  it compiles again. (#783, #784, #785, #786, #937)
+
 - Complete the browser passkey flow with credential-derived smart-account
-  addresses, and verify the resulting signed XDR entry using a pinned
-  Playwright virtual authenticator. (#829)
+  addresses, and verify the resulting signed XDR entry using a pinned Playwright
+  virtual authenticator. (#829)
 
 - Generate the TypeScript raw WASM response interfaces from the JSON-tagged Go
   response structs, and run a generated-types drift check in wasm CI. (#828)
 
-- Fix #807 and #810: clear Node and Rust gating advisories in the dependency
-  and supply-chain dependency gates. (#807, #810)
+- Fix #807 and #810: clear Node and Rust gating advisories in the dependency and
+  supply-chain dependency gates. (#807, #810)
 
 - Make release builds reproducible and verify every published binary, wasm
   artifact and container image from its tag; regenerate golden vectors in
@@ -514,6 +534,28 @@ this project adheres to
 
 ### Fixed
 
+- Make `main` compile again after #941 and restore 150 lines of
+  `docs/signers.md` that a stray code fence had turned into a code block. #941
+  replaced `signertest`'s API without updating its four callers, redeclared
+  `receiverName`, left an unused import, and fenced the signer-selection,
+  trust-boundaries and threat-model-by-signer-type sections — which is why
+  docsite reported a broken `#trust-boundaries` anchor for a heading that was
+  visibly present. The callers keep their signature-verifying callbacks as
+  explicit assertions rather than losing that coverage to the narrower
+  replacement. (#941)
+- Record the 14 Signer implementations with no trust-boundary row as written
+  debt, so the gate added in #941 — which had never run — fails on a new
+  undocumented signer without blocking every change on security documentation
+  that has to be researched per signer. (#941)
+- Make `main` compile and pass again. Four failures had landed while required
+  status checks were off the ruleset: `attestation_test.go` used `errors.Is` and
+  `big.NewInt` with neither imported, so the root package's tests — the signing
+  path's — had not compiled since 2026-12-21 (#937); the committed skip count
+  was stale against a legitimate new skip (#936); the generated-file drift check
+  walked the filesystem rather than the tracked set, so it failed for any
+  contributor who had built the Node binding locally on a gitignored artifact
+  their change never touched; and `CONTRIBUTING.md` and
+  `testdata/regressions/README.md` were unformatted. (#936, #937)
 - `Clone` decodes the binary XDR produced by its encoder so it can return an
   independent copy of the original authorization entry. (#650)
 

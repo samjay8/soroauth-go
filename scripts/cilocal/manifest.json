@@ -1,5 +1,5 @@
 {
-  "note": "Classifies every job of every workflow in .github/workflows for `make ci-local` (scripts/cilocal). The runner reads the commands from the workflow files, so a step that is not listed here runs locally exactly as CI writes it. List a job under \"jobs\" the moment you add it to a workflow: `go test ./scripts/cilocal` fails (and so does CI) for any workflow, job, or step that cannot run as written and is not classified, and for any entry here that no longer matches a workflow. Per job: \"skip\" says why it cannot run on a developer machine; \"requires\" names tools whose absence skips the job with that reason; \"os\" limits it to hosts it can run on; \"steps\" classifies single steps by name with exactly one of \"skip\" (a check that did not run, counted and shown), \"command\" (a local stand-in, with \"why\"), \"covered\" (another step's command does this step's work) or \"bookkeeping\" (CI plumbing with no check in it). Actions that only set a runner up are listed under \"plumbing\"; any other action in a runnable job must be classified because an action cannot be executed locally. Never add a \"skip\" to make a failing check go away: a skip is for what a laptop cannot do.",
+  "note": "Classifies every job of every workflow in .github/workflows for `make ci-local` (scripts/cilocal). The runner reads the commands from the workflow files, so a step listed under a job's \"run\" runs locally exactly as CI writes it. List a job under \"jobs\" the moment you add it to a workflow: `go test ./scripts/cilocal` fails (and so does CI) for any workflow, job, or run: step that is not classified, and for any entry here that no longer matches a workflow. Per job: \"run\" lists the run: steps that run as written; \"skip\" says why it cannot run on a developer machine; \"requires\" names tools whose absence skips the job with that reason; \"os\" limits it to hosts it can run on; \"steps\" classifies single steps by name with exactly one of \"skip\" (a check that did not run, counted and shown), \"command\" (a local stand-in, with \"why\"), \"covered\" (another step's command does this step's work) or \"bookkeeping\" (CI plumbing with no check in it). Actions that only set a runner up are listed under \"plumbing\"; any other action in a runnable job must be classified because an action cannot be executed locally. Never add a \"skip\" to make a failing check go away: a skip is for what a laptop cannot do.",
   "workflows": [
     "ci.yml",
     "security.yml",
@@ -56,6 +56,10 @@
         "go",
         "python3",
         "gcc"
+      ],
+      "run": [
+        "build C ABI",
+        "shared corpus conformance"
       ]
     },
     "ci.yml/build": {
@@ -66,6 +70,27 @@
         "npx",
         "make",
         "git"
+      ],
+      "run": [
+        "record the exact Go toolchain",
+        "record tool versions",
+        "gofmt",
+        "vet",
+        "all Go modules use the pinned toolchain and are tidy",
+        "compatibility matrix is reproducible",
+        "check mutable action references",
+        "vet (e2e build tag)",
+        "fuzz seed corpus is reproducible",
+        "test",
+        "test doc examples",
+        "verify CI policy and cache keys",
+        "test all",
+        "parity report regression",
+        "install documentation tooling",
+        "markdown is formatted",
+        "diagrams are up to date",
+        "man page is up to date",
+        "completions are up to date"
       ]
     },
     "ci.yml/golden-drift": {
@@ -73,6 +98,14 @@
         "node",
         "npm",
         "git"
+      ],
+      "run": [
+        "record tool versions",
+        "install the pinned reference sdk",
+        "regenerate the vectors",
+        "regenerate the passkey vectors",
+        "check the browser demo against the pinned sdk",
+        "fail if the committed vectors changed"
       ]
     },
     "ci.yml/contracts": {
@@ -86,13 +119,22 @@
           "command": "SOROAUTH_E2E_RPC_REPLAY_DIR=\"$PWD/e2e/testdata/rpc-sessions\" go test -tags e2e -run '^TestScenario' -v ./e2e/...",
           "why": "replays every networked e2e scenario from its strict committed RPC recording after the contract fixtures have been built; it checks request shape and response handling without contacting Stellar"
         }
-      }
+      },
+      "run": [
+        "show the pinned toolchain",
+        "record tool versions",
+        "cargo test",
+        "build every contract to wasm"
+      ]
     },
     "ci.yml/changelog": {
       "requires": [
         "go",
         "make",
         "git"
+      ],
+      "run": [
+        "run CHANGELOG consistency check"
       ]
     },
     "ci.yml/workflow-trigger-check": {
@@ -109,7 +151,11 @@
         "analyze": {
           "skip": "CodeQL's analysis only exists on GitHub's hosted runners; the build step below still runs"
         }
-      }
+      },
+      "run": [
+        "record tool versions",
+        "build"
+      ]
     },
     "security.yml/dependency-review": {
       "skip": "needs the repository's GitHub dependency graph and the pull request's diff, which only exist on GitHub"
@@ -148,21 +194,49 @@
         "publish coverage": {
           "bookkeeping": "uploads coverage.out to Codecov; the floors are checked by the step before it"
         }
-      }
+      },
+      "run": [
+        "record the exact Go toolchain",
+        "record tool versions",
+        "run tests with coverage",
+        "generate the package list",
+        "check per-package floors"
+      ]
     },
     "ci-go.yml/cross-compile": {
       "requires": [
         "go"
+      ],
+      "run": [
+        "record tool versions",
+        "build every release target"
       ]
     },
     "ci-go.yml/fuzz": {
       "requires": [
         "go"
+      ],
+      "run": [
+        "record tool versions",
+        "fuzz ValidateDelegateOrder",
+        "fuzz Inspect",
+        "fuzz Preimage",
+        "fuzz Payload",
+        "fuzz DecodeAuthorizationEntry",
+        "fuzz VerifyEntry",
+        "fuzz DiffEntries",
+        "FuzzCanonicalJSON",
+        "fuzz the xdrcopy round-trip"
       ]
     },
     "ci-go.yml/bench": {
       "requires": [
         "go"
+      ],
+      "run": [
+        "record tool versions",
+        "run signing-path benchmarks",
+        "fail on allocation or byte regression"
       ]
     },
     "ci-parity.yml/js-drift": {
@@ -170,6 +244,12 @@
         "node",
         "npm",
         "git"
+      ],
+      "run": [
+        "record tool versions",
+        "install the pinned reference sdk",
+        "regenerate the vectors",
+        "fail if the committed vectors changed"
       ]
     },
     "ci-parity.yml/python-parity": {
@@ -179,11 +259,17 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "install the pinned reference sdk and run the parity harness"
       ]
     },
     "ci-parity.yml/rust-parity": {
       "requires": [
         "cargo"
+      ],
+      "run": [
+        "run the parity harness and its tests"
       ]
     },
     "ci-parity.yml/differential": {
@@ -197,6 +283,32 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "record tool versions",
+        "regenerate the corpus and fail if it changed",
+        "go side recomputes every case",
+        "install the pinned js reference",
+        "js recomputes every case",
+        "install the pinned python reference",
+        "python recomputes every case"
+      ]
+    },
+    "ci-parity.yml/three-way": {
+      "requires": [
+        "go",
+        "cargo",
+        "python3",
+        "git"
+      ],
+      "os": [
+        "linux",
+        "darwin"
+      ],
+      "run": [
+        "install the pinned python reference",
+        "replay the committed golden vectors through go, rust and python",
+        "negative control: a deliberately broken implementation fails"
       ]
     },
     "ci-wasm.yml/wasm": {
@@ -208,31 +320,73 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "record tool versions",
+        "build the wasm module",
+        "wasm size budget",
+        "wasi size budget",
+        "wasm byte parity against the golden, differential and fuzz corpora",
+        "wasi byte parity against the golden vectors",
+        "typescript wrapper",
+        "e2e wasm integration exercise",
+        "validate CDN layout and Subresource Integrity hashes",
+        "demo checks",
+        "browser extension tests"
       ]
     },
     "ci-adapters.yml/adapter": {
       "requires": [
         "go"
+      ],
+      "run": [
+        "record tool versions",
+        "gofmt",
+        "vet",
+        "test"
       ]
     },
     "ci-adapters.yml/gcpkms": {
       "requires": [
         "go"
+      ],
+      "run": [
+        "record tool versions",
+        "gofmt",
+        "vet",
+        "test"
       ]
     },
     "ci-adapters.yml/awskms": {
       "requires": [
         "go"
+      ],
+      "run": [
+        "record tool versions",
+        "gofmt",
+        "vet",
+        "test"
       ]
     },
     "ci-rust.yml/rust": {
       "requires": [
         "cargo"
+      ],
+      "run": [
+        "record tool versions",
+        "golden replay with byte equality",
+        "shared corpus conformance",
+        "clippy",
+        "formatting"
       ]
     },
     "ci-rust.yml/host-probe": {
       "requires": [
         "cargo"
+      ],
+      "run": [
+        "host boundaries",
+        "print the measurements"
       ]
     },
     "ci-jvm.yml/jvm": {
@@ -245,6 +399,11 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "record tool versions",
+        "build the native library",
+        "golden replay and binding tests"
       ]
     },
     "ci-node.yml/node": {
@@ -266,7 +425,12 @@
           "command": "node bindings/node/scripts/verify-prebuilds.mjs bindings/node/prebuilds --platform linux-x64",
           "why": "locally the Linux x64 build produces this one platform pair; the release workflow runs the same checksum verification for all four pairs"
         }
-      }
+      },
+      "run": [
+        "build the binding",
+        "replay every golden vector through the node api",
+        "shared corpus conformance"
+      ]
     },
     "ci-node.yml/source-fallback": {
       "requires": [
@@ -274,6 +438,12 @@
         "node",
         "npm",
         "gcc"
+      ],
+      "run": [
+        "install with no prebuild present and assert the fallback ran",
+        "install with a prebuild present and assert the fallback did not run",
+        "corrupt a prebuild and assert checksum-triggered fallback",
+        "replay every golden vector through the source-built binding"
       ]
     },
     "ci-node.yml/installed-package": {
@@ -292,7 +462,16 @@
         "install buf": {
           "bookkeeping": "downloads a pinned Linux x86-64 buf into the runner; locally buf is a prerequisite of this job, listed under requires"
         }
-      }
+      },
+      "run": [
+        "record tool versions",
+        "install the generation plugins",
+        "schema lint",
+        "schema breaking-change check",
+        "generated code is in sync",
+        "gofmt",
+        "vet and test"
+      ]
     },
     "ci-otel-example.yml/otel-example": {
       "requires": [
@@ -302,11 +481,22 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "record tool versions",
+        "gofmt",
+        "go.mod is tidy",
+        "root module carries no opentelemetry requirement",
+        "vet and test"
       ]
     },
     "ci-freighter.yml/freighter": {
       "requires": [
         "node"
+      ],
+      "run": [
+        "record tool versions",
+        "example logic check"
       ]
     },
     "ci-action.yml/action": {
@@ -336,7 +526,11 @@
         "the wrong arm really failed": {
           "covered": "a good entry passes"
         }
-      }
+      },
+      "run": [
+        "build the CLI image the action runs",
+        "read the signed and unsigned golden entries"
+      ]
     },
     "ci-image.yml/multi-arch": {
       "requires": [
@@ -347,6 +541,13 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "build and load each platform",
+        "the CLI runs and reports its version on each platform",
+        "the CLI inspects a golden vector on each platform",
+        "assert runtime user, tools and image contents",
+        "the two-platform index builds and covers both architectures"
       ]
     },
     "ci-packaging.yml/homebrew": {
@@ -366,6 +567,10 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "build and start the dev container",
+        "tools match the pins and the documented tasks run"
       ]
     },
     "e2e.yml/e2e": {
@@ -450,6 +655,13 @@
       "os": [
         "linux",
         "darwin"
+      ],
+      "run": [
+        "install mypy and cffi",
+        "install the soroauth package so its py.typed and .pyi land in site-packages",
+        "the package is marked typed and the stub is installed",
+        "mypy accepts a well-typed sample and rejects a wrong one",
+        "shared corpus conformance"
       ]
     },
     "release-python.yml/guard": {
@@ -573,13 +785,22 @@
         "open regression issue on failure": {
           "skip": "opens a GitHub issue with the run's token"
         }
-      }
+      },
+      "run": [
+        "regenerate golden vectors",
+        "fail if the committed vectors changed",
+        "run wallet adapter conformance tests"
+      ]
     },
     "ci-pre-release.yml/record-tool-versions": {
       "requires": [
         "go",
         "node",
         "npm"
+      ],
+      "run": [
+        "record tool versions",
+        "step 5"
       ]
     },
     "ci-pre-release.yml/container-image": {
@@ -602,7 +823,10 @@
         "annotate image with pre-release marker": {
           "skip": "rewrites the pushed manifest in GHCR"
         }
-      }
+      },
+      "run": [
+        "record tool versions"
+      ]
     },
     "ci-pre-release.yml/npm": {
       "requires": [
@@ -623,7 +847,11 @@
         "publish with provenance (pre-release)": {
           "skip": "publishes to npm with NPM_TOKEN and the run's OIDC identity"
         }
-      }
+      },
+      "run": [
+        "record tool versions",
+        "record node versions"
+      ]
     },
     "ci-pre-release.yml/docs-site": {
       "requires": [
@@ -636,11 +864,20 @@
         "publish site to gh-pages (prerelease branch)": {
           "skip": "pushes the gh-pages branch"
         }
-      }
+      },
+      "run": [
+        "record tool versions"
+      ]
     },
     "ci-adapters.yml/azurekv": {
       "requires": [
         "go"
+      ],
+      "run": [
+        "record tool versions",
+        "gofmt",
+        "vet",
+        "test"
       ]
     },
     "branch-protection-drift.yml/drift-detection": {
@@ -664,7 +901,10 @@
         "Upload drift report as artifact": {
           "skip": "uploads to the workflow run"
         }
-      }
+      },
+      "run": [
+        "Read committed branch protection"
+      ]
     },
     "vulnerability-scan.yml/published-artifacts": {
       "skip": "scans the published image, npm package and Go module, which only exist in their registries; it also files issues through the GitHub API"
@@ -697,7 +937,12 @@
         "suggest dictionary additions": {
           "bookkeeping": "writes a job summary when the spellcheck above fails"
         }
-      }
+      },
+      "run": [
+        "record tool versions",
+        "install cspell",
+        "run spellcheck"
+      ]
     },
     "security.yml/links-internal": {
       "requires": [
@@ -709,7 +954,11 @@
           "command": "lychee --offline --include-fragments --no-progress --verbose './**/*.md' '_site/**/*.html'",
           "why": "the workflow's lychee action runs exactly this lychee invocation (its fail: true makes a broken link fail the job, as lychee's exit status does here)"
         }
-      }
+      },
+      "run": [
+        "record tool versions",
+        "build and verify documentation site"
+      ]
     },
     "security.yml/links-external": {
       "skip": "runs only on the weekly schedule or by hand, needs the network, and only reports broken links"
@@ -753,10 +1002,11 @@
         "Check for non-allowlisted secrets": {
           "skip": "reads the report the skipped scan would have written"
         }
-      }
-    },
-    "vulnerability-scan.yml/published-artifacts": {
-      "skip": "scans the published image, npm package and Go module, which only exist in their registries; it also files issues through the GitHub API"
+      },
+      "run": [
+        "Generate allowlist for deterministic test keys",
+        "Verify gitleaks allowlist detects seeds and allows public addresses"
+      ]
     },
     "ci-packaging.yml/resolve": {
       "skip": "release-gated/scheduled packaging verification: resolves the latest published GitHub release through the Actions API"

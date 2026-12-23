@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -56,7 +56,7 @@ fn err_row(id: &str, err: impl ToString) -> Value {
     json!({"id": id, "ok": false, "kind": "ERROR", "error": err.to_string()})
 }
 
-fn run_case(case: &Value, vectors_dir: &PathBuf) -> Value {
+fn run_case(case: &Value, vectors_dir: &Path) -> Value {
     let id = case["id"].as_str().unwrap_or("");
     let mut inputs = HashMap::new();
     if let Some(name) = case["vector"].as_str() {
